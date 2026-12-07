@@ -173,7 +173,11 @@ export function AddFormDialog({
   };
 
   const ready = Boolean(
-    preview && !preview.alreadyAdded && preview.emailFound && name.trim(),
+    preview &&
+      !preview.alreadyAdded &&
+      preview.emailFound &&
+      (preview.usable > 0 || preview.responses === 0) &&
+      name.trim(),
   );
   const pct =
     progress && progress.total
@@ -330,6 +334,12 @@ export function AddFormDialog({
                       This form doesn&rsquo;t ask for an email address, so its
                       people can&rsquo;t be added. Add an email question to the
                       form first.
+                    </p>
+                  ) : preview.responses > 0 && !preview.usable ? (
+                    <p className="dash-error">
+                      None of its {plural(preview.responses, "response")} could
+                      be read: the website couldn&rsquo;t find a name question.
+                      Add a &ldquo;Full name&rdquo; question to the form first.
                     </p>
                   ) : (
                     <>

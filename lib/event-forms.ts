@@ -306,6 +306,11 @@ export function readResponse(headers: string[], row: string[]) {
   if (!name) {
     name = [take(find(/first\s*name|name:\s*first/i)), take(find(/last\s*name|surname|name:\s*last/i))].filter(Boolean).join(" ");
   }
+  // Worded questions: "What name would you like us to use?", "Please enter your name".
+  if (!name) {
+    const NOT_A_PERSON = /business|company|organi[sz]ation|school|event|user\s*name/i;
+    name = take(cells.findIndex((c, i) => !used.has(i) && /\bname\b/i.test(c.q) && !SOMEONE_ELSE.test(c.q) && !NOT_A_PERSON.test(c.q)));
+  }
   const email = take(find(/e-?mail/i));
   const phone = take(find(/phone/i));
   const details = cells
