@@ -1694,6 +1694,10 @@ button.dash-match-option {
 }
 .dash-inline-btn { display: inline-flex; align-items: center; gap: 0.5rem; }
 .dash-chip-checks { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+/* Send email steps: the same space between every part of a step. */
+.dash-compose-form .wizard-body { display: flex; flex-direction: column; gap: 1rem; }
+.dash-compose-form .wizard-body > * { margin-top: 0; margin-bottom: 0; }
+.dash-compose-form .wizard-body > .dash-segmented { align-self: flex-start; }
 .dash-chip-check {
   display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer;
   padding: 0.4rem 0.75rem; border: 1px solid rgba(var(--ink-rgb), 0.15); border-radius: 999px;

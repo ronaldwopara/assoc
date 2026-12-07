@@ -99,7 +99,7 @@ export function StepWizard({
             <h2 className="text-2xl font-semibold text-balance text-(--ink)">{step.title}</h2>
             {step.hint && <p className="mt-1 text-sm text-(--ink)/55">{step.hint}</p>}
             <div
-              className="mt-5"
+              className="wizard-body mt-5"
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || e.target instanceof HTMLTextAreaElement) return;
                 if (!(e.target instanceof HTMLInputElement)) return;
