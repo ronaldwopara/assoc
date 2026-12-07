@@ -15,6 +15,32 @@ import { UpgradeToolHeader, type UpgradeStatus } from "@/components/upgrade/upgr
 import { StepWizard, WizardChoices, WizardOption, WIZARD_INPUT, type WizardStep } from "@/components/ui/step-wizard";
 import { cn } from "@/lib/utils";
 
+
+/** The host rejects uploads over ~4.5 MB, so anything bigger is shrunk in the browser first. */
+const UPLOAD_LIMIT = 4 * 1024 * 1024;
+
+/**
+ * Big photos are resized to 2400px wide JPEGs before uploading. Photos the
+ * browser can't open (iPhone HEIC on Windows) are sent as they are; the server
+ * hands those to Cloudinary to convert.
+ */
+async function shrinkForUpload(file: File): Promise<File> {
+  if (file.size <= UPLOAD_LIMIT) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.85));
+    return blob ? new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+  } catch {
+    return file;
+  }
+}
+
 const ICON_BTN =
   "inline-flex size-9 cursor-pointer items-center justify-center rounded-lg border border-(--ink)/15 bg-white text-(--ink) transition hover:bg-(--cream-light) disabled:cursor-not-allowed disabled:opacity-30";
 
@@ -257,26 +283,35 @@ function YearWizard({
   const yearLabel = usingOther ? otherYear.trim() : year;
   const yearClash = takenYears.has(yearLabel);
 
-  async function upload(slot: number, file: File) {
+  async function upload(slot: number, picked: File) {
     const previous = images[slot]?.src;
     setUploadingSlot(slot);
     setStatus({ type: "idle", message: "" });
     try {
+      const file = await shrinkForUpload(picked);
+      if (file.size > UPLOAD_LIMIT) {
+        setStatus({ type: "error", message: "That photo is too big to upload. Try a smaller copy, or a screenshot of it." });
+        return;
+      }
       const form = new FormData();
       form.append("file", file);
       form.append("programSlug", slug || "program");
       form.append("year", yearLabel);
       form.append("slot", String(slot));
       const res = await fetch("/api/upgrade/upload", { method: "POST", body: form });
-      const body = (await res.json()) as { src?: string; ratio?: number; error?: string };
+      const body = (await res.json().catch(() => ({}))) as { src?: string; ratio?: number; error?: string };
       if (!res.ok || !body.src) {
-        setStatus({ type: "error", message: body.error ?? "Upload failed" });
+        setStatus({
+          type: "error",
+          message: res.status === 413 ? "That photo is too big to upload. Try a smaller copy." : "That photo couldn't be uploaded. Try another one, or try again.",
+        });
+        if (body.error) console.error("[gallery upload]", body.error);
         return;
       }
       setImages((list) => list.map((im, i) => (i === slot ? { src: body.src!, ratio: body.ratio ?? 16 / 9 } : im)));
       if (previous) void deleteDraftUrls([previous], saved);
     } catch {
-      setStatus({ type: "error", message: "Upload failed" });
+      setStatus({ type: "error", message: "That photo couldn't be uploaded. Check your connection and try again." });
     } finally {
       setUploadingSlot(null);
     }

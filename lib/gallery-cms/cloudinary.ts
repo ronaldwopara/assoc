@@ -37,35 +37,54 @@ export async function uploadImageToCloudinary(options: {
   // the only thing that actually needs it.
   const sharp = (await import("sharp")).default;
   const inputBuffer = Buffer.from(await options.file.arrayBuffer());
-  let pipeline = sharp(inputBuffer).rotate();
-  const meta = await pipeline.metadata();
-  if (meta.width && meta.width > GALLERY_PREVIEW_MAX_WIDTH) {
-    pipeline = pipeline.resize({
-      width: GALLERY_PREVIEW_MAX_WIDTH,
-      withoutEnlargement: true,
-    });
+  let optimized: Buffer | null = null;
+  try {
+    let pipeline = sharp(inputBuffer).rotate();
+    const meta = await pipeline.metadata();
+    if (meta.width && meta.width > GALLERY_PREVIEW_MAX_WIDTH) {
+      pipeline = pipeline.resize({
+        width: GALLERY_PREVIEW_MAX_WIDTH,
+        withoutEnlargement: true,
+      });
+    }
+    optimized = await pipeline
+      .webp({ quality: GALLERY_PREVIEW_QUALITY, effort: 6 })
+      .toBuffer();
+  } catch (error) {
+    // Some photos can't be read here (most often iPhone HEIC photos). Cloudinary
+    // can: send the original and have it resize and convert on the way in.
+    console.warn("[gallery] sharp couldn't read the image; Cloudinary converts it", error);
   }
-  const optimized = await pipeline
-    .webp({ quality: GALLERY_PREVIEW_QUALITY, effort: 6 })
-    .toBuffer();
-  const optimizedFilename = options.filename.replace(/\.[^.]+$/, "") + ".webp";
 
   const timestamp = Math.round(Date.now() / 1000);
+  // Signed params; only used when Cloudinary does the converting.
+  const convert: Record<string, string> = optimized
+    ? {}
+    : {
+        format: "webp",
+        transformation: `c_limit,w_${GALLERY_PREVIEW_MAX_WIDTH},q_${GALLERY_PREVIEW_QUALITY}`,
+      };
   const paramsToSign = {
     folder: options.folder,
     public_id: options.publicId,
     timestamp,
+    ...convert,
   };
   const form = new FormData();
-  form.append(
-    "file",
-    new Blob([new Uint8Array(optimized)], { type: "image/webp" }),
-    optimizedFilename,
-  );
+  if (optimized) {
+    form.append(
+      "file",
+      new Blob([new Uint8Array(optimized)], { type: "image/webp" }),
+      options.filename.replace(/\.[^.]+$/, "") + ".webp",
+    );
+  } else {
+    form.append("file", new Blob([new Uint8Array(inputBuffer)]), options.filename);
+  }
   form.append("api_key", apiKey);
   form.append("timestamp", String(timestamp));
   form.append("folder", options.folder);
   form.append("public_id", options.publicId);
+  for (const [k, v] of Object.entries(convert)) form.append(k, v);
   form.append("signature", sign(paramsToSign, apiSecret));
 
   const res = await fetch(
