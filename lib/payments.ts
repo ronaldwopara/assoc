@@ -9,7 +9,7 @@
  *      D-1234 → Donations row, V-1234 → approved Vendors row). Exact; that row is marked Paid.
  *   2. Memo keyword ("member", "donat", "vendor") sets the Type; the payer's
  *      unpaid signup of that kind (by email) is marked Paid if there is one.
- *   3. Payer email on an unpaid membership / donation / vendor signup —
+ *   3. Payer email on an unpaid membership / donation / approved vendor signup —
  *      the most recent one wins and is marked Paid.
  *   4. Otherwise "Service" (gets an invoice).
  *
@@ -157,8 +157,13 @@ function findByCode(state: State, memo: string): Signup | null {
   return { tab, rowIndex, type: letter === "M" ? "Membership" : letter === "D" ? "Donation" : "Vendor" };
 }
 
-/** Most recent unpaid signup for this payer email, optionally limited to one type. */
-function findByEmail(state: State, email: string, only?: PaymentType): Signup | null {
+/**
+ * Most recent unpaid signup for this payer email, optionally limited to one type.
+ * `approvedVendorsOnly`: a vendor form counts only once staff approved it (and so
+ * told them to pay). Without it, anyone who ever filled in the vendor form and
+ * later paid for something else was thanked for a vendor fee.
+ */
+function findByEmail(state: State, email: string, only?: PaymentType, approvedVendorsOnly = false): Signup | null {
   if (!email) return null;
   const candidates: Signup[] = [];
   const scan = (tab: Tab, type: PaymentType, match: (row: string[]) => boolean) => {
@@ -173,7 +178,10 @@ function findByEmail(state: State, email: string, only?: PaymentType): Signup | 
     (same(cell(state.masterList, r, "Email")) || same(cell(state.masterList, r, "Interac Email"))),
   );
   scan(state.donations, "Donation", (r) => same(cell(state.donations, r, "Email")));
-  scan(state.vendors, "Vendor", (r) => same(cell(state.vendors, r, "Email")));
+  scan(state.vendors, "Vendor", (r) =>
+    same(cell(state.vendors, r, "Email")) &&
+    (!approvedVendorsOnly || /^approved$/i.test(cell(state.vendors, r, "Status"))),
+  );
 
   const time = (s: Signup) => parseSheetDate(cell(s.tab, s.tab.rows[s.rowIndex], "Timestamp"))?.getTime() ?? 0;
   candidates.sort((a, b) => time(b) - time(a));
@@ -194,7 +202,8 @@ export function classify(state: State, t: Transfer): Classification {
     return { type: keywordType, signup: findByEmail(state, t.email, keywordType), how: "memo keyword" };
   }
 
-  const byEmail = findByEmail(state, t.email);
+  // No code or keyword: only guess from the payer's email (vendors only if approved).
+  const byEmail = findByEmail(state, t.email, undefined, true);
   if (byEmail) return { type: byEmail.type, signup: byEmail, how: "payer email" };
 
   return { type: "", signup: null, how: "no code, keyword or signup" };
