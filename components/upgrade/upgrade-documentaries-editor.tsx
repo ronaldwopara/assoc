@@ -8,6 +8,7 @@ import type { BunnyVideo } from "@/lib/licences/bunny";
 import { blankDocumentary, documentaryProblem } from "@/lib/documentaries/normalize";
 import { UpgradeToolHeader, type UpgradeStatus } from "@/components/upgrade/upgrade-tool-header";
 import { cn } from "@/lib/utils";
+import { postPhoto } from "@/components/upgrade/upload-helpers";
 
 /**
  * Staff list of documentaries + a one-question-per-screen wizard to add or
@@ -442,14 +443,11 @@ function CoverPicker({
   async function upload(file: File) {
     setBusy(true);
     try {
-      const form = new FormData();
-      form.append("file", file);
-      const res = await fetch("/api/upgrade/documentaries/cover", { method: "POST", body: form });
-      const body = (await res.json()) as { url?: string; error?: string };
+      const body = await postPhoto<{ url?: string; error?: string }>("/api/upgrade/documentaries/cover", file);
       if (body.url) onChange(body.url);
-      else setStatus({ type: "error", message: body.error ?? "Upload failed" });
-    } catch {
-      setStatus({ type: "error", message: "Upload failed" });
+      else setStatus({ type: "error", message: "That photo couldn't be uploaded. Try another one, or try again." });
+    } catch (e) {
+      setStatus({ type: "error", message: e instanceof Error ? e.message : "Upload failed" });
     } finally {
       setBusy(false);
     }

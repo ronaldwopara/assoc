@@ -26,6 +26,7 @@ import type { ActionId, SiteContent } from "@/lib/site-content/types";
 import { UpgradeToolHeader, type UpgradeStatus } from "@/components/upgrade/upgrade-tool-header";
 import { StepWizard, WizardChoices, WizardOption, WIZARD_INPUT, type WizardStep } from "@/components/ui/step-wizard";
 import { cn } from "@/lib/utils";
+import { postPhoto } from "@/components/upgrade/upload-helpers";
 
 /**
  * Upgrade → Site sections. Every section is a short list of parts; a part is
@@ -56,11 +57,8 @@ const isVideoUrl = (u: string) => /\/video\/upload\/|\.(mp4|webm|mov)(\?|$)/i.te
 // ---------------------------------------------------------------- uploads
 
 async function uploadImage(file: File): Promise<string> {
-  const form = new FormData();
-  form.append("file", file);
-  const res = await fetch("/api/upgrade/site/image", { method: "POST", body: form });
-  const body = (await res.json()) as { url?: string; error?: string };
-  if (!body.url) throw new Error(body.error ?? "Upload failed");
+  const body = await postPhoto<{ url?: string; error?: string }>("/api/upgrade/site/image", file);
+  if (!body.url) throw new Error("That photo couldn't be uploaded. Try another one, or try again.");
   return body.url;
 }
 

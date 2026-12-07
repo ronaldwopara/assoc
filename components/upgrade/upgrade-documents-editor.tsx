@@ -7,6 +7,38 @@ import type { DocumentsCmsData, DocumentsCmsGroup, DocumentsCmsItem } from "@/li
 import { UpgradeToolHeader, type UpgradeStatus } from "@/components/upgrade/upgrade-tool-header";
 import { StepWizard, WizardChoices, WizardOption, WIZARD_INPUT, type WizardStep } from "@/components/ui/step-wizard";
 import { cn } from "@/lib/utils";
+import { NO_CONNECTION } from "@/components/upgrade/upload-helpers";
+
+/** Straight from the browser to Cloudinary (signed by our server), so big files aren't stopped by the host's ~4.5 MB limit. */
+async function uploadDocument(f: File, groupId: string): Promise<{ url: string; filename: string; contentType: string }> {
+  const signRes = await fetch("/api/upgrade/documents/sign", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ filename: f.name, size: f.size, type: f.type, groupId }),
+  }).catch(() => null);
+  if (!signRes) throw new Error(NO_CONNECTION);
+  const sign = (await signRes.json().catch(() => ({}))) as {
+    url?: string; apiKey?: string; timestamp?: number; folder?: string; publicId?: string; signature?: string;
+    filename?: string; contentType?: string; error?: string;
+  };
+  if (!signRes.ok || !sign.url) throw new Error(sign.error ?? "That file couldn't be uploaded. Try again.");
+  const form = new FormData();
+  form.append("file", f, f.name);
+  form.append("api_key", sign.apiKey!);
+  form.append("timestamp", String(sign.timestamp));
+  form.append("folder", sign.folder!);
+  form.append("public_id", sign.publicId!);
+  form.append("signature", sign.signature!);
+  const res = await fetch(sign.url, { method: "POST", body: form }).catch(() => null);
+  if (!res) throw new Error(NO_CONNECTION);
+  const result = (await res.json().catch(() => ({}))) as { secure_url?: string; error?: { message?: string } };
+  if (!res.ok || !result.secure_url) {
+    console.error("[document upload]", result.error?.message);
+    throw new Error(/too large|file size/i.test(result.error?.message ?? "") ? "That file is too big to upload. Try a smaller copy." : "That file couldn't be uploaded. Try again.");
+  }
+  return { url: result.secure_url, filename: sign.filename ?? f.name, contentType: sign.contentType ?? "application/octet-stream" };
+}
+
 
 const ACCEPT =
   ".pdf,.docx,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation";
@@ -244,20 +276,12 @@ function DocWizard({
     setUploading(true);
     setStatus({ type: "idle", message: "" });
     try {
-      const form = new FormData();
-      form.append("file", f);
-      form.append("groupId", groupId);
-      const res = await fetch("/api/upgrade/documents/upload", { method: "POST", body: form });
-      const body = (await res.json()) as { url?: string; filename?: string; contentType?: string; error?: string };
-      if (!res.ok || !body.url) {
-        setStatus({ type: "error", message: body.error ?? "Upload failed" });
-        return;
-      }
-      setFile({ url: body.url, filename: body.filename ?? f.name, contentType: body.contentType ?? "application/octet-stream" });
+      const uploaded = await uploadDocument(f, groupId);
+      setFile(uploaded);
       if (!label.trim()) setLabel(f.name.replace(/\.[^.]+$/, ""));
       if (previous) void deleteDraftUrls([previous], saved);
-    } catch {
-      setStatus({ type: "error", message: "Upload failed" });
+    } catch (e) {
+      setStatus({ type: "error", message: e instanceof Error ? e.message : "Upload failed" });
     } finally {
       setUploading(false);
     }

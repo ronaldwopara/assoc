@@ -14,6 +14,7 @@ import {
   type WizardStep,
 } from "@/components/ui/step-wizard";
 import { cn } from "@/lib/utils";
+import { postPhoto } from "@/components/upgrade/upload-helpers";
 
 const SWATCHES = [
   { label: "White", color: "#ffffff" },
@@ -60,18 +61,12 @@ export function UpgradePopupEditor({ savedData, saving, status, setStatus, onSav
     setUploading(true);
     setStatus({ type: "idle", message: "" });
     try {
-      const form = new FormData();
-      form.append("file", file);
-      const res = await fetch("/api/upgrade/popup/upload", { method: "POST", body: form });
-      const body = (await res.json()) as { imageUrl?: string; imageRatio?: number; error?: string };
-      if (!res.ok || !body.imageUrl) {
-        setStatus({ type: "error", message: body.error ?? "Upload failed" });
-        return;
-      }
+      const body = await postPhoto<{ imageUrl?: string; imageRatio?: number; error?: string }>("/api/upgrade/popup/upload", file);
+      if (!body.imageUrl) throw new Error("That photo couldn't be uploaded. Try another one, or try again.");
       set({ imageUrl: body.imageUrl, imageRatio: body.imageRatio ?? 9 / 16 });
       if (previous) void deleteDraftPopupUrls([previous], savedData);
-    } catch {
-      setStatus({ type: "error", message: "Upload failed" });
+    } catch (e) {
+      setStatus({ type: "error", message: e instanceof Error ? e.message : "Upload failed" });
     } finally {
       setUploading(false);
     }

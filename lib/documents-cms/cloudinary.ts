@@ -218,6 +218,24 @@ export async function deleteDocumentUrls(urls: string[]): Promise<{
 }
 
 /**
+ * A short-lived signed link to a document via Cloudinary's download API.
+ * Visitors are sent there instead of the file passing through our server,
+ * which can't return more than ~4.5 MB. Works for PDFs too, which this
+ * account blocks on the normal CDN link.
+ */
+export function signedDocumentDownloadUrl(publicId: string, validSeconds = 600): string {
+  const { cloudName, apiKey, apiSecret } = requireCloudinary();
+  const timestamp = Math.round(Date.now() / 1000);
+  const params = { expires_at: timestamp + validSeconds, public_id: publicId, timestamp, type: "upload" };
+  const query = new URLSearchParams({
+    ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])),
+    api_key: apiKey,
+    signature: sign(params, apiSecret),
+  });
+  return `https://api.cloudinary.com/v1_1/${cloudName}/raw/download?${query}`;
+}
+
+/**
  * Stream a document from Cloudinary via the Admin download API.
  * Required because free/restricted Cloudinary accounts block public PDF/ZIP CDN delivery (401).
  */
