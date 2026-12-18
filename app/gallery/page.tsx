@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Navbar } from "@/components/navbar";
-import { GalleryPageContent } from "@/components/gallery-page-content";
-import { PageBackLink } from "@/components/page-back-link";
+import { GalleryBackLink, GalleryPageContent } from "@/components/gallery-page-content";
 import { SectionLogoHeading } from "@/components/section-logo-heading";
 
 export const metadata: Metadata = {
@@ -21,7 +20,9 @@ export default function GalleryPage() {
           aria-labelledby="gallery-page-heading"
         >
           <div className="mx-auto max-w-5xl px-5 pt-2 sm:px-6 sm:pt-0">
-            <PageBackLink className="mb-2 sm:mb-3" />
+            <Suspense fallback={<span className="page-back-link mb-2 sm:mb-3">&nbsp;</span>}>
+              <GalleryBackLink className="mb-2 sm:mb-3" />
+            </Suspense>
             <div className="text-center">
               <SectionLogoHeading
                 id="gallery-page-heading"

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isUpgradeAuthenticated } from "@/lib/gallery-cms/auth";
 import { AUTO_EMAILS, DEFAULT_COPY, copyFor, isAutoEmailId, sampleAutoEmail, type EditableCopy } from "@/lib/emails";
 import { isConfirmationTab, listPendingConfirmations, sendConfirmation } from "@/lib/email-dispatch";
-import { getCopyOverrides, resetCopyOverride, saveCopyOverride } from "@/lib/email-store";
+import { getCopyOverrides, getEventCopies, resetCopyOverride, resetEventCopy, saveCopyOverride, saveEventCopy } from "@/lib/email-store";
 import { SENDER_EMAIL, senderCanSend } from "@/lib/mailer";
 import { autoSendEnabled, setAutoSend } from "@/lib/settings";
 
@@ -14,11 +14,12 @@ export async function GET() {
     if (!(await isUpgradeAuthenticated())) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const [canSend, pending, autoSend, overrides] = await Promise.all([
+    const [canSend, pending, autoSend, overrides, eventCopies] = await Promise.all([
       senderCanSend(),
       listPendingConfirmations(),
       autoSendEnabled(),
       getCopyOverrides(),
+      getEventCopies(),
     ]);
     return NextResponse.json({
       sender: SENDER_EMAIL,
@@ -34,6 +35,14 @@ export async function GET() {
           subject: email.subject,
           html: email.html,
         };
+      }),
+      // Events with their own registration email: { event name, wording (blanks filled from the general one) }.
+      eventCopies: Object.values(eventCopies).map(({ event, ...copy }) => {
+        const general = copyFor("event", overrides);
+        const filled = Object.fromEntries(
+          Object.entries(general).map(([k, v]) => [k, typeof copy[k as keyof EditableCopy] === "string" && copy[k as keyof EditableCopy]!.trim() ? copy[k as keyof EditableCopy] : v]),
+        ) as EditableCopy;
+        return { event, copy: filled };
       }),
       pending: pending.sort((a, b) => b.timestamp.localeCompare(a.timestamp)),
     });
@@ -85,11 +94,13 @@ export async function PUT(request: Request) {
     if (!(await isUpgradeAuthenticated())) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const body = (await request.json()) as { id?: unknown; copy?: Partial<EditableCopy> };
+    const body = (await request.json()) as { id?: unknown; copy?: Partial<EditableCopy>; event?: unknown };
     if (!isAutoEmailId(body.id) || !body.copy || typeof body.copy !== "object") {
       return NextResponse.json({ error: "Missing id or copy" }, { status: 400 });
     }
-    await saveCopyOverride(body.id, body.copy);
+    // One event's own registration email.
+    if (body.id === "event" && typeof body.event === "string" && body.event.trim()) await saveEventCopy(body.event, body.copy);
+    else await saveCopyOverride(body.id, body.copy);
     return NextResponse.json({ ok: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to save";
@@ -103,8 +114,15 @@ export async function DELETE(request: Request) {
     if (!(await isUpgradeAuthenticated())) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const id = new URL(request.url).searchParams.get("id");
+    const params = new URL(request.url).searchParams;
+    const id = params.get("id");
     if (!isAutoEmailId(id)) return NextResponse.json({ error: "Unknown email" }, { status: 400 });
+    const event = params.get("event")?.trim();
+    if (id === "event" && event) {
+      // That event goes back to the general event email.
+      await resetEventCopy(event);
+      return NextResponse.json({ ok: true, copy: copyFor("event", await getCopyOverrides()) });
+    }
     await resetCopyOverride(id);
     return NextResponse.json({ ok: true, copy: DEFAULT_COPY[id] });
   } catch (error) {

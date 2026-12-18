@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
+import Link from "next/link";
+import { ChevronLeft } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { GalleryChooser } from "@/components/gallery-chooser";
@@ -16,7 +18,8 @@ export function GalleryPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const cms = useGalleryCms();
-  const [hasChosen, setHasChosen] = useState(false);
+  // A gallery is open when the link names one (/gallery?program=…&year=…), so it can be shared.
+  const hasChosen = searchParams.has("program");
 
   const selection = useMemo(
     () =>
@@ -41,10 +44,9 @@ export function GalleryPageContent() {
 
   const handleChoose = useCallback(
     (next: GallerySelection) => {
-      handleSelect(next);
-      setHasChosen(true);
+      router.push(`/gallery?${new URLSearchParams({ program: next.program, year: next.year }).toString()}`, { scroll: false });
     },
-    [handleSelect],
+    [router],
   );
 
   return (
@@ -62,15 +64,35 @@ export function GalleryPageContent() {
             <GalleryFilters
               selection={selection}
               onSelect={handleSelect}
-              onReopen={() => setHasChosen(false)}
+              onReopen={() => router.push("/gallery", { scroll: false })}
             />
           </motion.div>
         )}
       </AnimatePresence>
 
       {hasChosen && (
-        <ImageGallery program={selection.program} year={selection.year} />
+        <>
+          <ImageGallery program={selection.program} year={selection.year} />
+          <div className="mt-8 flex justify-center pb-4">
+            <Link href="/gallery" scroll={false} className="page-back-link focus-ring">
+              <ChevronLeft className="page-back-link__icon" aria-hidden />
+              Back
+            </Link>
+          </div>
+        </>
       )}
     </div>
+  );
+}
+
+/** Top of the gallery page: "Back" to all galleries while one is open, otherwise "Home". */
+export function GalleryBackLink({ className }: { className?: string }) {
+  const searchParams = useSearchParams();
+  const inGallery = searchParams.has("program");
+  return (
+    <Link href={inGallery ? "/gallery" : "/#home"} scroll={!inGallery} className={`page-back-link focus-ring ${className ?? ""}`}>
+      <ChevronLeft className="page-back-link__icon" aria-hidden />
+      {inGallery ? "Back" : "Home"}
+    </Link>
   );
 }

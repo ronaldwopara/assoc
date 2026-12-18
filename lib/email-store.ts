@@ -89,6 +89,47 @@ export async function resetCopyOverride(id: AutoEmailId): Promise<void> {
   await writeRow(`auto:${id}`, null);
 }
 
+// ---------------------------------------------------------------- one event's own registration email
+
+/** Same event however it's typed ("End of Year Party " = "end of year party"). */
+export const eventKey = (name: string) => name.replace(/\s+/g, " ").trim().toLowerCase();
+
+/** Event name → that event's own wording (stored as event:<name>). Events without one use the general event email. */
+export async function getEventCopies(): Promise<Record<string, Partial<EditableCopy> & { event: string }>> {
+  const out: Record<string, Partial<EditableCopy> & { event: string }> = {};
+  for (const row of await readRows()) {
+    if (!row.key.startsWith("event:")) continue;
+    const value = parse<Partial<EditableCopy> & { event?: string }>(row.json);
+    if (value) out[row.key.slice(6)] = { ...value, event: value.event || row.key.slice(6) };
+  }
+  return out;
+}
+
+export async function saveEventCopy(event: string, copy: Partial<EditableCopy>): Promise<void> {
+  const key = eventKey(event);
+  if (!key) throw new Error("Pick an event");
+  const clean: Partial<EditableCopy> & { event: string } = { event: event.trim().slice(0, 200) };
+  for (const k of COPY_FIELDS) {
+    const v = copy[k];
+    if (typeof v === "string") clean[k] = v.slice(0, 10000);
+  }
+  await writeRow(`event:${key}`, clean);
+}
+
+export async function resetEventCopy(event: string): Promise<void> {
+  await writeRow(`event:${eventKey(event)}`, null);
+}
+
+/** The wording for one event's registration email: its own if it has one, otherwise the general one. */
+export async function getCopyOverridesForEvent(event: string): Promise<CopyOverrides> {
+  const [overrides, events] = await Promise.all([getCopyOverrides(), getEventCopies()]);
+  const own = events[eventKey(event)];
+  if (!own) return overrides;
+  const { event: _name, ...copy } = own;
+  void _name;
+  return { ...overrides, event: { ...overrides.event, ...copy } };
+}
+
 // ---------------------------------------------------------------- composer templates
 
 export type SavedTemplate = { id: string; name: string; updated: string; content: ComposerContent };

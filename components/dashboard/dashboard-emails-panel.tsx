@@ -37,8 +37,11 @@ type EmailsResponse = {
   autoSend?: boolean;
   templates?: Template[];
   pending?: Pending[];
+  eventCopies?: EventCopy[];
   error?: string;
 };
+/** An event with its own registration email. */
+type EventCopy = { event: string; copy: Copy };
 
 function formatTime(value: string): string {
   const parsed = parseSheetDate(value);
@@ -155,7 +158,26 @@ export function DashboardEmailsPanel() {
 
         {notice && <p className="dash-notice dash-notice--plain">{notice}</p>}
 
-        {data && open && (
+        {data && open && open.id === "event" && (
+          <EventEmailEditor
+            template={open}
+            eventCopies={data.eventCopies ?? []}
+            onSaved={(copy, edited) =>
+              setData((prev) =>
+                prev ? { ...prev, templates: prev.templates?.map((t) => (t.id === open.id ? { ...t, copy, edited } : t)) } : prev,
+              )
+            }
+            onEventSaved={(event, copy) =>
+              setData((prev) => {
+                if (!prev) return prev;
+                const rest = (prev.eventCopies ?? []).filter((e) => e.event.toLowerCase() !== event.toLowerCase());
+                return { ...prev, eventCopies: copy ? [...rest, { event, copy }] : rest };
+              })
+            }
+          />
+        )}
+
+        {data && open && open.id !== "event" && (
           <AutoEmailEditor
             key={open.id}
             template={open}
@@ -257,6 +279,11 @@ export function DashboardEmailsPanel() {
                             <span className="dash-email-item-name">
                               {EMAILS[t.id]?.name ?? t.label}
                               {t.edited && <span className="dash-tag">Edited</span>}
+                              {t.id === "event" && (data.eventCopies?.length ?? 0) > 0 && (
+                                <span className="dash-tag">
+                                  {data.eventCopies!.length} event{data.eventCopies!.length === 1 ? "" : "s"} with their own
+                                </span>
+                              )}
                             </span>
                             <span className="dash-email-item-meta">{EMAILS[t.id]?.about}</span>
                           </span>
@@ -290,7 +317,7 @@ const EMAILS: Record<string, { name: string; about: string }> = {
   "paid-vendor": { name: "When they pay", about: "Confirms their vendor fee and sends their receipt." },
   "reminder-vendor": { name: "If they haven't paid", about: "A reminder to pay their vendor fee." },
   volunteer: { name: "When they sign up", about: "Thanks them for offering to help. Also sent to people who sign up through an event's volunteer Google Form." },
-  event: { name: "When they register for an event", about: "Confirms their spot. Sent to people who register through an event's Google Form." },
+  event: { name: "When they register for an event", about: "Confirms their spot. Sent to people who register through an event's Google Form. Any event can have its own wording." },
   newsletter: { name: "When someone subscribes", about: "Welcomes them to the newsletter." },
   contact: { name: "When someone sends us a message", about: "Lets them know we got it and will reply." },
   invoice: { name: "When you send a receipt", about: "Sent when you email a receipt from the Receipts or Payments page. The PDF is attached." },
@@ -315,16 +342,95 @@ function personFor(id: string): string {
   return PEOPLE.find((g) => g.ids.includes(id))?.title ?? "";
 }
 
+/** The registration email: first pick the event (or every event), then edit it like any other email. */
+function EventEmailEditor({
+  template,
+  eventCopies,
+  onSaved,
+  onEventSaved,
+}: {
+  template: Template;
+  eventCopies: EventCopy[];
+  onSaved: (copy: Copy, edited: boolean) => void;
+  onEventSaved: (event: string, copy: Copy | null) => void;
+}) {
+  const [events, setEvents] = useState<string[]>([]);
+  const [target, setTarget] = useState("");
+  useEffect(() => {
+    let live = true;
+    Promise.all([
+      fetch("/api/dashboard/compose/recipients").then((res) => res.json() as Promise<{ events?: Array<{ value: string }> }>).catch(() => ({ events: [] })),
+      fetch("/api/dashboard/event-forms", { cache: "no-store" }).then((res) => res.json() as Promise<{ forms?: EventForm[] }>).catch(() => ({ forms: [] })),
+    ]).then(([r, f]) => {
+      if (!live) return;
+      const names = [
+        ...(f.forms ?? []).filter((x) => x.kind === "event").map((x) => x.name),
+        ...(r.events ?? []).map((e) => e.value),
+      ];
+      const seen = new Set<string>();
+      setEvents(names.filter((n) => n && !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase())));
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const own = (name: string) => eventCopies.find((e) => e.event.toLowerCase() === name.toLowerCase());
+  const options = [...events, ...eventCopies.map((e) => e.event).filter((n) => !events.some((x) => x.toLowerCase() === n.toLowerCase()))];
+  const current = target ? own(target) : undefined;
+
+  return (
+    <>
+      <div className="dash-subcard">
+        <label className="dash-subcard-title" htmlFor="event-email-target">
+          Which event is this email for?
+        </label>
+        <select id="event-email-target" className="dash-select" value={target} onChange={(e) => setTarget(e.target.value)}>
+          <option value="">Every event (unless it has its own email)</option>
+          {options.map((name) => (
+            <option key={name} value={name}>
+              {name}
+              {own(name) ? " (has its own email)" : ""}
+            </option>
+          ))}
+        </select>
+        <p className="dash-field-hint">
+          {target
+            ? current
+              ? `People who register for ${target} get this email instead of the general one.`
+              : `${target} uses the general email for now. Change anything below and save to give it its own.`
+            : "Pick an event to give it its own email, for example with the venue, what to bring or how to pay."}
+        </p>
+      </div>
+      <AutoEmailEditor
+        key={target || "every-event"}
+        template={target ? { ...template, copy: current?.copy ?? template.copy, edited: Boolean(current) } : template}
+        event={target || undefined}
+        onSaved={(copy, edited) => (target ? onEventSaved(target, edited ? copy : null) : onSaved(copy, edited))}
+      />
+    </>
+  );
+}
+
 /** Edit one automatic email's wording and photo, with a live preview. Payment details are filled in automatically. */
-function AutoEmailEditor({ template, onSaved }: { template: Template; onSaved: (copy: Copy, edited: boolean) => void }) {
+function AutoEmailEditor({
+  template,
+  onSaved,
+  event: forEvent,
+}: {
+  template: Template;
+  onSaved: (copy: Copy, edited: boolean) => void;
+  /** Editing one event's own registration email. */
+  event?: string;
+}) {
   const [copy, setCopy] = useState<Copy>(template.copy);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
   const set = (k: keyof Copy) => (v: string) => setCopy((c) => ({ ...c, [k]: v }));
   // Event confirmations: preview with any real event, including ones from connected forms.
-  const isEvent = template.id === "event";
+  const isEvent = template.id === "event" && !forEvent;
   const [events, setEvents] = useState<string[]>([]);
-  const [event, setEvent] = useState("");
+  const [pickedEvent, setEvent] = useState("");
+  const event = forEvent ?? pickedEvent;
   useEffect(() => {
     if (!isEvent) return;
     let live = true;
@@ -354,7 +460,7 @@ function AutoEmailEditor({ template, onSaved }: { template: Template; onSaved: (
       const res = await fetch("/api/dashboard/emails", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: template.id, copy }),
+        body: JSON.stringify({ id: template.id, copy, ...(forEvent ? { event: forEvent } : {}) }),
       });
       const d = (await res.json()) as { error?: string };
       if (!res.ok || d.error) throw new Error(d.error || "Couldn't save");
@@ -371,13 +477,14 @@ function AutoEmailEditor({ template, onSaved }: { template: Template; onSaved: (
     setSaving(true);
     setStatus("");
     try {
-      const res = await fetch(`/api/dashboard/emails?id=${encodeURIComponent(template.id)}`, { method: "DELETE" });
-      const d = (await res.json()) as { error?: string };
+      const query = `id=${encodeURIComponent(template.id)}${forEvent ? `&event=${encodeURIComponent(forEvent)}` : ""}`;
+      const res = await fetch(`/api/dashboard/emails?${query}`, { method: "DELETE" });
+      const d = (await res.json()) as { error?: string; copy?: Copy };
       if (!res.ok || d.error) throw new Error(d.error || "Couldn't reset");
-      const defaults = { ...template.defaults, heroUrl: "" };
+      const defaults = forEvent && d.copy ? d.copy : { ...template.defaults, heroUrl: "" };
       setCopy(defaults);
       onSaved(defaults, false);
-      setStatus("Original wording restored.");
+      setStatus(forEvent ? `${forEvent} now gets the general event email.` : "Original wording restored.");
     } catch (e) {
       setStatus(e instanceof Error ? e.message : "Couldn't reset");
     } finally {
@@ -450,11 +557,14 @@ function AutoEmailEditor({ template, onSaved }: { template: Template; onSaved: (
               type="button"
               className="dash-text-btn dash-text-btn--danger focus-ring-light"
               onClick={() => {
-                if (confirm("Undo all your changes to this email and use the original wording? Your edits will be lost.")) void reset();
+                const question = forEvent
+                  ? `Delete ${forEvent}'s own email? People who register for it will get the general event email.`
+                  : "Undo all your changes to this email and use the original wording? Your edits will be lost.";
+                if (confirm(question)) void reset();
               }}
               disabled={saving}
             >
-              Undo all my changes to this email
+              {forEvent ? "Use the general email for this event" : "Undo all my changes to this email"}
             </button>
           )}
         </div>
@@ -646,7 +756,7 @@ function EventFormsCard() {
     <div className="dash-subcard">
       <p className="dash-subcard-title">Event Google Forms</p>
       <p className="dash-field-hint">
-        New responses are copied into the master sheet every morning and get the email above. Responses from before a form was added
+        New responses are copied into the master sheet every few minutes and get the email above. Responses from before a form was added
         aren&rsquo;t emailed.
       </p>
       {forms && forms.length > 0 && (

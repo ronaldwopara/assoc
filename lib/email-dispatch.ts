@@ -8,7 +8,7 @@ import { appendSheetRows, getAccessTokenForAccount, getSheetValues, updateSheetC
 import { confirmationEmail, paymentReceivedEmail, type ConfirmationKind, type Fields } from "@/lib/emails";
 import { EmailSendError, sendEmail } from "@/lib/mailer";
 import { autoSendEnabled } from "@/lib/settings";
-import { getCopyOverrides } from "@/lib/email-store";
+import { getCopyOverrides, getCopyOverridesForEvent } from "@/lib/email-store";
 import { MASTER_TABS, colIndex, masterSheetId, type MasterTabName } from "@/lib/master-sheet";
 import { formatTimestamp, parseSheetDate } from "@/lib/sheet-dates";
 
@@ -52,7 +52,8 @@ export async function sendConfirmation(tab: MasterTabName, rowNumber: number): P
     throw new Error("Only membership rows on Master List get a confirmation email");
   }
 
-  await sendEmail(confirmationEmail(kind, f, await getCopyOverrides()));
+  const overrides = kind === "event" ? await getCopyOverridesForEvent(f["Event"] ?? "") : await getCopyOverrides();
+  await sendEmail(confirmationEmail(kind, f, overrides));
   const col = colIndex(headers, "Confirmation Sent");
   if (col >= 0) {
     await updateSheetCell(accessToken, spreadsheetId, tab, rowNumber, col + 1, formatTimestamp(new Date()));

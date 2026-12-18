@@ -19,6 +19,8 @@ export interface MediaItemType {
   url: string;
   area: "story" | "youth" | "festival" | "bhm" | "wellness" | "celebration";
   href: string;
+  /** The program's own shareable page, e.g. /programs/our-story-our-voice. */
+  shareUrl?: string;
   details?: ProgramDetails;
 }
 

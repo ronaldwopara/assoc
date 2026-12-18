@@ -3,6 +3,7 @@
 import { InteractiveBentoGallery } from "@/components/interactive-bento-gallery";
 import type { MediaItemType } from "@/lib/featured-programs-data";
 import { useSiteContent } from "@/components/site-content-provider";
+import { programPath } from "@/lib/program-slugs";
 
 /** Where each tile's navbar link scrolls to. */
 const ANCHORS: Record<MediaItemType["area"], string> = {
@@ -14,7 +15,7 @@ const ANCHORS: Record<MediaItemType["area"], string> = {
   celebration: "#celebration",
 };
 
-export function FeaturedPrograms() {
+export function FeaturedPrograms({ openProgram }: { openProgram?: MediaItemType["area"] } = {}) {
   const { programs } = useSiteContent();
   const featuredProgramsMedia: MediaItemType[] = programs.items.map((p, i) => ({
     id: i + 1,
@@ -24,6 +25,7 @@ export function FeaturedPrograms() {
     url: p.video,
     area: p.area,
     href: ANCHORS[p.area],
+    shareUrl: programPath(p.area),
     details: {
       description: p.description,
       sections: p.blocks
@@ -42,6 +44,7 @@ export function FeaturedPrograms() {
           mediaItems={featuredProgramsMedia}
           title={programs.title}
           description={programs.intro}
+          openArea={openProgram}
         />
         {/* Scroll anchors for navbar program links */}
         <div className="h-0 overflow-hidden" aria-hidden>

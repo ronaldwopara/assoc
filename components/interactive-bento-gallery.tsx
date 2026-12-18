@@ -5,7 +5,7 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { X } from "lucide-react";
+import { Check, Link2, X } from "lucide-react";
 import { SectionLogoHeading } from "@/components/section-logo-heading";
 import {
   MediaPlaceholderImage,
@@ -114,7 +114,10 @@ function GalleryModal({
   mediaItems,
   onRegister,
   onVolunteer,
+  openDrawerFor,
 }: {
+  /** Opened from a shared program link: show this item's description straight away. */
+  openDrawerFor?: number;
   selectedItem: MediaItemType;
   isOpen: boolean;
   onClose: (options?: { restoreScroll?: boolean }) => void;
@@ -128,8 +131,8 @@ function GalleryModal({
   const learnMoreRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    setDrawerOpen(false);
-  }, [selectedItem.id]);
+    setDrawerOpen(selectedItem.id === openDrawerFor);
+  }, [selectedItem.id, openDrawerFor]);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -309,6 +312,7 @@ function GalleryModal({
                 >
                   {selectedItem.title}
                 </h2>
+                {selectedItem.shareUrl && <ShareProgramButton path={selectedItem.shareUrl} title={selectedItem.title} />}
 
                 {selectedItem.details ? (
                   <>
@@ -390,19 +394,61 @@ function GalleryModal({
   );
 }
 
+/** Shares the program's own page (phone share sheet), or copies the link. */
+function ShareProgramButton({ path, title }: { path: string; title: string }) {
+  const [copied, setCopied] = useState(false);
+  const share = async () => {
+    const url = `${window.location.origin}${path}`;
+    if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
+      try {
+        await navigator.share({ title, url });
+        return;
+      } catch (error) {
+        if ((error as Error).name === "AbortError") return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      window.prompt("Copy this link:", url);
+      return;
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <button
+      type="button"
+      onClick={share}
+      className="focus-ring-light mt-3 inline-flex cursor-pointer items-center gap-1.5 self-start rounded-full border border-(--orange-dark)/30 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-(--orange-dark) transition-colors hover:bg-(--orange-dark)/10"
+    >
+      {copied ? <Check size={14} aria-hidden /> : <Link2 size={14} aria-hidden />}
+      {copied ? "Link copied" : "Share this program"}
+    </button>
+  );
+}
+
 export interface InteractiveBentoGalleryProps {
   mediaItems: MediaItemType[];
   title: string;
   description: string;
+  /** Open this program on load, description showing (its /programs/<slug> page). */
+  openArea?: MediaItemType["area"];
 }
 
 export function InteractiveBentoGallery({
   mediaItems,
   title,
   description,
+  openArea,
 }: InteractiveBentoGalleryProps) {
   const router = useRouter();
-  const [selectedItem, setSelectedItem] = useState<MediaItemType | null>(null);
+  // /programs/<slug>: that program starts open, with its description showing.
+  const [selectedItem, setSelectedItem] = useState<MediaItemType | null>(
+    () => (openArea && mediaItems.find((item) => item.area === openArea)) || null,
+  );
+  const [openDrawerFor, setOpenDrawerFor] = useState<number | undefined>(() => (openArea ? selectedItem?.id : undefined));
+  const pathRef = useRef(openArea ? "/" : "");
   const [mounted, setMounted] = useState(false);
   const scrollYRef = useRef(0);
   const hashRef = useRef("");
@@ -414,6 +460,8 @@ export function InteractiveBentoGallery({
   const rememberViewport = useCallback(() => {
     scrollYRef.current = window.scrollY;
     hashRef.current = window.location.hash;
+    // Landed on a program's own page: closing it leaves you on the homepage.
+    pathRef.current = window.location.pathname.startsWith("/programs/") ? "/" : `${window.location.pathname}${window.location.search}`;
   }, []);
 
   const openItem = useCallback(
@@ -431,7 +479,8 @@ export function InteractiveBentoGallery({
     const y = scrollYRef.current;
     const hash = hashRef.current;
     setSelectedItem(null);
-    history.replaceState(null, "", `${window.location.pathname}${window.location.search}${hash}`);
+    setOpenDrawerFor(undefined);
+    history.replaceState(null, "", `${pathRef.current || window.location.pathname}${hash}`);
     if (restoreScroll) {
       requestAnimationFrame(() => {
         window.scrollTo({ top: y, left: 0, behavior: "instant" });
@@ -459,6 +508,22 @@ export function InteractiveBentoGallery({
     window.addEventListener("openProgram", handler);
     return () => window.removeEventListener("openProgram", handler);
   }, [mediaItems, openItem]);
+
+  // The address bar shows the open program's own page, so it can be copied and shared.
+  useEffect(() => {
+    if (selectedItem?.shareUrl && window.location.pathname !== selectedItem.shareUrl) {
+      history.replaceState(null, "", selectedItem.shareUrl);
+    }
+  }, [selectedItem]);
+
+  // Arrived on /programs/<slug>: closing it lands on the programs section of the homepage.
+  useEffect(() => {
+    if (!openArea) return;
+    document.getElementById("programs")?.scrollIntoView({ behavior: "instant", block: "start" });
+    scrollYRef.current = window.scrollY;
+    // Only on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!selectedItem) return;
@@ -610,6 +675,7 @@ export function InteractiveBentoGallery({
             mediaItems={mediaItems}
             onRegister={openRegister}
             onVolunteer={openVolunteer}
+            openDrawerFor={openDrawerFor}
           />,
           document.body,
         )}

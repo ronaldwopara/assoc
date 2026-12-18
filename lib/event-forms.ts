@@ -1,7 +1,7 @@
 /**
  * Event Google Forms (festival volunteers, event registrations…) keep saving to
  * their own response sheets. This copies new responses into the master sheet
- * once a day (and on demand from the dashboard), through the same path as the
+ * every few minutes (and on demand from the dashboard), through the same path as the
  * website forms: Master List + Volunteers or Event Registrations, duplicate
  * handling, and the confirmation email.
  *
@@ -172,10 +172,14 @@ export async function addEventForm(input: { name: string; kind: EventFormKind; l
   const existing = await listEventForms();
   if (existing.some((f) => f.sheetId === sheetId && f.tab === tab)) throw new Error("That form is already being copied in.");
   const form: EventForm = { id: randomBytes(4).toString("hex"), name, kind: input.kind === "event" ? "event" : "volunteer", sheetId, tab, copied: null, account: email };
+  const [, ...rows] = await getSheetValues(accessToken, sheetId, tab);
   if (input.importExisting) {
-    const [, ...rows] = await getSheetValues(accessToken, sheetId, tab);
     form.copied = 0;
     form.quietUntil = rows.length;
+  } else {
+    // Start from now, counted at the moment it's connected: anyone who registers
+    // after this (even before the next check) is copied in and emailed.
+    form.copied = rows.length;
   }
   await saveForms([...existing, form]);
   return form;
@@ -362,6 +366,9 @@ export async function syncEventForms(): Promise<EventFormRunResult> {
     result.forms.push(summary);
   }
 
-  await saveForms(forms);
+  // Runs every few minutes: keep forms connected or removed while this ran.
+  const latest = await listEventForms();
+  const done = new Map(forms.map((f) => [f.id, f]));
+  await saveForms(latest.map((f) => done.get(f.id) ?? f));
   return result;
 }
