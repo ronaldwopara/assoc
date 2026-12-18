@@ -5,7 +5,7 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Check, Link2, X } from "lucide-react";
+import { Check, Share2, X } from "lucide-react";
 import { SectionLogoHeading } from "@/components/section-logo-heading";
 import {
   MediaPlaceholderImage,
@@ -211,6 +211,13 @@ function GalleryModal({
           <X size={26} />
         </motion.button>
 
+        {/* Share — top left, beside the close button */}
+        {selectedItem.shareUrl && (
+          <div className={`absolute left-14 top-[1.1rem] z-50 ${drawerOpen ? "hidden lg:block" : ""}`}>
+            <ShareProgramButton path={selectedItem.shareUrl} title={selectedItem.title} />
+          </div>
+        )}
+
         {/* Hero text overlay */}
         <AnimatePresence mode="wait">
           <motion.div
@@ -304,7 +311,7 @@ function GalleryModal({
                 className="scrollbar-panel flex flex-1 flex-col overflow-y-auto p-8 pb-4 lg:p-10 lg:pb-6"
               >
                 <h2
-                  className="font-bold leading-[1.05] tracking-tight"
+                  className="pr-8 font-bold leading-[1.05] tracking-tight lg:pr-0"
                   style={{
                     fontSize: "clamp(1.75rem, 3.5vw, 2.75rem)",
                     color: "var(--orange-dark)",
@@ -312,7 +319,6 @@ function GalleryModal({
                 >
                   {selectedItem.title}
                 </h2>
-                {selectedItem.shareUrl && <ShareProgramButton path={selectedItem.shareUrl} title={selectedItem.title} />}
 
                 {selectedItem.details ? (
                   <>
@@ -420,10 +426,11 @@ function ShareProgramButton({ path, title }: { path: string; title: string }) {
     <button
       type="button"
       onClick={share}
-      className="focus-ring-light mt-3 inline-flex cursor-pointer items-center gap-1.5 self-start rounded-full border border-(--orange-dark)/30 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-(--orange-dark) transition-colors hover:bg-(--orange-dark)/10"
+      aria-label={copied ? "Link copied" : `Share ${title}`}
+      className="focus-ring-light inline-flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-(--yellow) transition-colors duration-150 hover:text-(--yellow-dark)"
     >
-      {copied ? <Check size={14} aria-hidden /> : <Link2 size={14} aria-hidden />}
-      {copied ? "Link copied" : "Share this program"}
+      {copied ? <Check size={20} aria-hidden /> : <Share2 size={20} aria-hidden />}
+      {copied ? "Copied" : "Share"}
     </button>
   );
 }
@@ -447,7 +454,10 @@ export function InteractiveBentoGallery({
   const [selectedItem, setSelectedItem] = useState<MediaItemType | null>(
     () => (openArea && mediaItems.find((item) => item.area === openArea)) || null,
   );
-  const [openDrawerFor, setOpenDrawerFor] = useState<number | undefined>(() => (openArea ? selectedItem?.id : undefined));
+  // Desktop shows the description beside the video; phones start on the video.
+  const [openDrawerFor, setOpenDrawerFor] = useState<number | undefined>(() =>
+    openArea && typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches ? selectedItem?.id : undefined,
+  );
   const pathRef = useRef(openArea ? "/" : "");
   const [mounted, setMounted] = useState(false);
   const scrollYRef = useRef(0);
