@@ -44,7 +44,10 @@ export function walkPlainText(part: GmailPart | undefined): string {
   if (plain) return plain;
   const html = walkByMime(part, "text/html");
   if (!html) return "";
-  return html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ");
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ");
 }
 
 export async function gmailFetch(accessToken: string, path: string) {

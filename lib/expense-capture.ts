@@ -55,12 +55,18 @@ const DEBIT_SUBJECT_SKIP = /autodeposit/i;
 const INVOICE_FOLDER = "email_invoice";
 const RECEIPT_FOLDER = "email_receipt";
 
-type SenderRule = { kind: "invoice" | "receipt"; label: string; test: RegExp };
+/** `subject` replaces the usual bill/receipt wording check for senders that phrase it differently. */
+type SenderRule = { kind: "invoice" | "receipt"; label: string; test: RegExp; subject?: RegExp };
+
+const BILL_SUBJECT = /receipt|invoice|payment (received|confirmation)|you (paid|were charged)|charged|billing statement/i;
 
 const SENDER_RULES: SenderRule[] = [
   { kind: "invoice", label: "Square", test: /messaging\.squareup\.com/i },
   { kind: "receipt", label: "Meta for Business", test: /business-updates\.facebook\.com/i },
   { kind: "invoice", label: "Google Workspace", test: /payments-noreply@google\.com/i },
+  { kind: "invoice", label: "OpenAI (ChatGPT)", test: /tm\.openai\.com/i },
+  // Their "Tax Invoice Ready" email has no amount or file, so the order confirmation (items and total) is logged instead.
+  { kind: "receipt", label: "VistaPrint", test: /t\.vistaprint\.ca/i, subject: /^\s*your order is confirmed/i },
 ];
 
 /** Account notices from the same senders that aren't bills or receipts. */
@@ -71,12 +77,27 @@ function classifyVendorMail(fromHeader: string, subject: string): "invoice" | "r
   for (const rule of SENDER_RULES) {
     if (!rule.test.test(fromHeader)) continue;
     // These senders also send marketing and account notices; only their bills and receipts count.
-    if (!/receipt|invoice|payment (received|confirmation)|you (paid|were charged)|charged|billing statement/i.test(subject)) return null;
+    if (!(rule.subject ?? BILL_SUBJECT).test(subject)) return null;
     return rule.kind;
   }
   if (/^\s*(your\s+)?invoice\b/i.test(subject)) return "invoice";
   if (/^\s*(your\s+)?receipt\b/i.test(subject)) return "receipt";
   return null;
+}
+
+/** Invoice number, issue date and US-dollar note, so several bills sent with the same subject can be told apart. */
+function billReference(text: string): string {
+  const t = text.replace(/\s+/g, " ");
+  const number = t.match(/Invoice number ([A-Z0-9]{6,}(?:[^A-Za-z0-9]\d{4}\b)?)/)?.[1]?.replace(/[^A-Z0-9]/g, "-");
+  if (!number) return "";
+  const issued = t.match(/Date of issue ([A-Z][a-z]+ \d{1,2}, \d{4})/)?.[1];
+  return [number, issued, /\d\.\d{2} USD\b/.test(t) ? "USD" : ""].filter(Boolean).join(" · ");
+}
+
+/** The amount actually paid on an order confirmation: the summary's Total, after savings and tax (not the larger subtotal). */
+function orderTotal(text: string): string {
+  const m = text.replace(/\s+/g, " ").match(/Order summary Subtotal .{0,300}?\bTotal \$([\d,]+\.\d{2})/);
+  return m ? m[1].replace(/,/g, "") : "";
 }
 
 function decodeB64UrlToBuffer(data: string): Buffer {
@@ -419,7 +440,7 @@ async function captureVendorMail(
 
       const plain = walkPlainText(msg.payload as GmailPart | undefined);
       const html = walkByMime(msg.payload as GmailPart | undefined, "text/html").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ");
-      let amount = findAmount(`${subject}\n${plain}\n${html}`);
+      let amount = orderTotal(plain) || findAmount(`${subject}\n${plain}\n${html}`);
       const payeeMatch = fromHeader.match(/^"?([^"<]+?)"?\s*</);
       const payee = (payeeMatch ? payeeMatch[1] : fromHeader).trim();
 
@@ -431,7 +452,8 @@ async function captureVendorMail(
         fallbackTitle: subject || (kind === "invoice" ? "Invoice" : "Receipt"),
       });
       // Not in the email? Read it off the attached PDF.
-      if (!amount && filed.pdf) amount = findAmount(await pdfText(filed.pdf));
+      const filedText = filed.pdf ? await pdfText(filed.pdf) : "";
+      if (!amount && filedText) amount = findAmount(filedText);
       const attachmentLink = filed.link;
 
       await logExpenseRow(accessToken, spreadsheetId, headers, {
@@ -442,7 +464,7 @@ async function captureVendorMail(
         payee,
         amount,
         description: subject,
-        reference: "",
+        reference: billReference(filedText),
         attachmentLink,
       });
       seen.add(id);
