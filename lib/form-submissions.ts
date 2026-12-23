@@ -189,7 +189,7 @@ async function emailStaff(f: { form: string; returning: boolean; name: string; e
     html: `<div style="font-family:Avenir Next,Segoe UI,Arial,sans-serif;color:#2f2b28;font-size:15px;line-height:1.5">
 <p style="margin:0 0 12px;font-weight:600">New ${esc(f.form.toLowerCase())}${f.returning ? " (returning)" : ""}</p>
 <table cellpadding="0" cellspacing="0" style="border-collapse:collapse">${rows
-      .map(([k, v]) => `<tr><td style="padding:4px 16px 4px 0;color:#6f6760;vertical-align:top">${esc(k)}</td><td style="padding:4px 0">${esc(v)}</td></tr>`)
+      .map(([k, v]) => `<tr><td style="padding:4px 16px 4px 0;color:#6f6760;vertical-align:top">${esc(k)}</td><td style="padding:4px 0">${esc(v).replace(/\r?\n/g, "<br>")}</td></tr>`)
       .join("")}</table>
 <p style="margin:16px 0 0"><a href="${dashboard}" style="color:#c66518">Open the Form log</a></p></div>`,
     headers: { "X-ASOSC-Notice": "form-log", ...(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email) ? { "Reply-To": f.email } : {}) },
@@ -431,7 +431,8 @@ export async function recordSubmission(kind: FormKind, values: Values, options: 
       name,
       email,
       phone: person["Phone Number"],
-      detail,
+      // The log and push keep the short version; the email carries the whole message.
+      detail: kind === "contact" ? str(values, "message") : detail,
       from,
       at: person.Timestamp,
     }).catch((error) => console.error("[form log] staff email failed:", error));
