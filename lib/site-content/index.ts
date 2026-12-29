@@ -1,8 +1,8 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { fetchRawJsonUrl, uploadRawJson } from "@/lib/popup-cms/cloudinary";
 import { buildSeedSiteContent } from "@/lib/site-content/seed";
-import { normalizeSiteContent } from "@/lib/site-content/normalize";
-import type { SiteContent } from "@/lib/site-content/types";
+import { normalizeSiteContent, youtubeId } from "@/lib/site-content/normalize";
+import type { SiteContent, VideoItem } from "@/lib/site-content/types";
 
 /** Site text and pictures staff edit under Upgrade → Site sections (a JSON file in Cloudinary). */
 
@@ -26,8 +26,27 @@ export async function getSiteContent(fresh?: boolean): Promise<SiteContent> {
   return (await readStored(fresh)) ?? buildSeedSiteContent();
 }
 
+/** A video saved without a title gets the one it has on YouTube. */
+async function withYoutubeTitle(video: VideoItem): Promise<VideoItem> {
+  const id = youtubeId(video.link);
+  if (video.title.trim() || !id) return video;
+  try {
+    const url = encodeURIComponent(`https://www.youtube.com/watch?v=${id}`);
+    const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${url}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return video;
+    const { title } = (await res.json()) as { title?: string };
+    return { ...video, title: title ?? "" };
+  } catch {
+    return video;
+  }
+}
+
 export async function saveSiteContent(value: unknown): Promise<SiteContent> {
   const next = normalizeSiteContent(value, buildSeedSiteContent());
+  next.videos.items = await Promise.all(next.videos.items.map(withYoutubeTitle));
   next.updatedAt = new Date().toISOString();
   await uploadRawJson({ publicId: PUBLIC_ID, filename: PUBLIC_ID, json: JSON.stringify(next) });
   revalidateTag(SITE_CONTENT_TAG, { expire: 0 });

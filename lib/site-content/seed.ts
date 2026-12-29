@@ -46,6 +46,17 @@ export function buildSeedSiteContent(): SiteContent {
         `${C}/v1782010319/asosc/caurosel/3-c.webp`,
       ],
     },
+    videos: {
+      title: "From Vision to Impact",
+      intro: "Highlights of our achievements so far and strategic vision for 2027.",
+      channel: "https://www.youtube.com/@AfricansSocietyStrathcona2025",
+      items: [
+        { link: "https://youtu.be/dYBebAt1ZCg", title: "From Vision to Impact: What’s Next?" },
+        { link: "https://youtu.be/hIBRvM7UbjY", title: "African Festival 2025" },
+        { link: "https://youtu.be/o7z1mQ938-4", title: "Our Story Our Voice" },
+        { link: "https://youtu.be/Cg0uIqNuAVc", title: "Future Forward with Minister Nate Glubish" },
+      ],
+    },
     programs: {
       title: "Our Programs",
       intro: "We believe storytelling, cultural pride and community engagement are powerful tools for change.",

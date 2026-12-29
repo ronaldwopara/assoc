@@ -36,8 +36,12 @@ export function normalizeSiteContent(value: unknown, seed: SiteContent): SiteCon
   return out;
 }
 
-/** "https://youtu.be/ID", ".../watch?v=ID" or an embed link → the embed URL. */
+/** "https://youtu.be/ID", ".../watch?v=ID", a Short, a live or an embed link → the video's ID. */
+export function youtubeId(link: string): string {
+  return link.match(/(?:youtu\.be\/|v=|embed\/|shorts\/|live\/)([\w-]{6,})/)?.[1] ?? "";
+}
+
 export function youtubeEmbedUrl(link: string): string {
-  const m = link.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{6,})/);
-  return m ? `https://www.youtube.com/embed/${m[1]}` : "";
+  const id = youtubeId(link);
+  return id ? `https://www.youtube.com/embed/${id}` : "";
 }

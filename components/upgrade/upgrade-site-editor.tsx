@@ -16,6 +16,7 @@ import {
   Megaphone,
   Pencil,
   Phone,
+  Play,
   Plus,
   Trash2,
   Upload,
@@ -23,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import type { ActionId, SiteContent } from "@/lib/site-content/types";
+import { youtubeId } from "@/lib/site-content/normalize";
 import { UpgradeToolHeader, type UpgradeStatus } from "@/components/upgrade/upgrade-tool-header";
 import { StepWizard, WizardChoices, WizardOption, WIZARD_INPUT, type WizardStep } from "@/components/ui/step-wizard";
 import { cn } from "@/lib/utils";
@@ -42,7 +44,7 @@ type Field = {
   key: string;
   title: string;
   hint?: string;
-  type: "text" | "longtext" | "image" | "video" | "url" | "lines" | "choice";
+  type: "text" | "longtext" | "image" | "video" | "url" | "youtube" | "lines" | "choice";
   optional?: boolean;
   choices?: { value: string; label: string }[];
   /** Only ask when this is true for the draft. */
@@ -52,6 +54,7 @@ type Field = {
 const ICON_BTN =
   "inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-(--ink)/15 bg-white text-(--ink) transition hover:bg-(--cream-light) disabled:cursor-not-allowed disabled:opacity-30";
 
+const youtubeCover = (id: string) => (id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : "");
 const isVideoUrl = (u: string) => /\/video\/upload\/|\.(mp4|webm|mov)(\?|$)/i.test(u);
 
 // ---------------------------------------------------------------- uploads
@@ -109,6 +112,27 @@ function FieldInput({
   const [progress, setProgress] = useState<number | null>(null);
   const str = typeof value === "string" ? value : "";
 
+  if (field.type === "youtube") {
+    const id = youtubeId(str);
+    return (
+      <div className="space-y-4">
+        <input
+          autoFocus
+          inputMode="url"
+          className={WIZARD_INPUT}
+          value={str}
+          placeholder="https://youtu.be/…"
+          onChange={(e) => onChange(e.target.value)}
+        />
+        {id ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={youtubeCover(id)} alt="The video's cover" className="aspect-video w-full rounded-2xl object-cover" />
+        ) : (
+          str.trim() && <p className="text-sm text-red-700">That isn&apos;t a link to a YouTube video. Open the video, tap Share, then Copy link.</p>
+        )}
+      </div>
+    );
+  }
   if (field.type === "text" || field.type === "url") {
     return (
       <input
@@ -217,6 +241,7 @@ function FieldInput({
 }
 
 function filled(field: Field, v: unknown): boolean {
+  if (field.type === "youtube") return typeof v === "string" && Boolean(youtubeId(v));
   if (Array.isArray(v)) return v.some((x) => String(x).trim());
   return typeof v === "string" && v.trim().length > 0;
 }
@@ -396,11 +421,12 @@ function move<T>(list: T[], from: number, to: number): T[] {
 
 // ---------------------------------------------------------------- the sections
 
-type SectionId = "hero" | "about" | "programs" | "actions" | "events" | "updates" | "sponsors" | "board" | "contact";
+type SectionId = "hero" | "about" | "videos" | "programs" | "actions" | "events" | "updates" | "sponsors" | "board" | "contact";
 
 const SECTIONS: { id: SectionId; title: string; sub: string; icon: typeof Info }[] = [
   { id: "hero", title: "Top of the homepage", sub: "Big heading, buttons, slideshow", icon: LayoutTemplate },
   { id: "about", title: "About Us", sub: "Mission, vision, values", icon: Info },
+  { id: "videos", title: "Videos", sub: "YouTube videos after Our Values", icon: Play },
   { id: "programs", title: "Programs", sub: "The six program tiles", icon: Film },
   { id: "actions", title: "Get involved cards", sub: "Membership, donate, volunteer…", icon: HandHeart },
   { id: "events", title: "Events", sub: "Upcoming events and tickets", icon: CalendarDays },
@@ -704,6 +730,55 @@ export function UpgradeSiteEditor({ onBack, onHome, onLogout }: Props) {
               <Thumb key={i} src={src} />
             ))}
           </div>
+        </Part>
+      </>
+    );
+  }
+
+  // ------------------------------------------------ videos
+  if (section === "videos") {
+    const v = c.videos;
+    const videoFields: Field[] = [
+      { key: "link", type: "youtube", title: "Paste the YouTube link", hint: "On YouTube, open the video, tap Share, then Copy link." },
+      { key: "title", type: "text", title: "Name of the video", optional: true, hint: "Optional. Leave it empty to use its name on YouTube." },
+    ];
+    const toVideo = (d: Obj) => ({ link: String(d.link).trim(), title: String(d.title ?? "").trim() });
+    body = (
+      <>
+        <Part
+          title="Heading and button"
+          action={
+            <EditButton
+              onClick={() =>
+                edit(
+                  "Videos heading",
+                  [
+                    { key: "title", type: "text", title: "Section heading" },
+                    { key: "intro", type: "longtext", title: "Line under it", optional: true },
+                    { key: "channel", type: "url", title: "Your YouTube channel link", optional: true, hint: "Where “Watch more on YouTube” goes. Leave it empty to hide the button." },
+                  ],
+                  { title: v.title, intro: v.intro, channel: v.channel },
+                  (d) => set({ videos: { ...v, title: String(d.title), intro: String(d.intro ?? ""), channel: String(d.channel ?? "").trim() } }),
+                )
+              }
+            />
+          }
+        >
+          <p className="font-semibold text-(--ink)">{v.title}</p>
+          <p className="mt-1 text-sm text-(--ink)/65">{v.intro}</p>
+        </Part>
+        <Part title="Videos">
+          <p className="mb-3 text-sm text-(--ink)/65">The first video is the big one. Use the arrows to change the order.</p>
+          <ListRows
+            items={v.items}
+            row={(x) => ({ title: x.title || x.link, sub: x === v.items[0] ? "Big video" : "Small video", thumb: youtubeCover(youtubeId(x.link)) })}
+            saving={saving}
+            onEdit={(i) => edit("Video", videoFields, { ...v.items[i] }, (d) => set({ videos: { ...v, items: v.items.map((x, j) => (j === i ? toVideo(d) : x)) } }))}
+            onMove={(a, b) => void save(set({ videos: { ...v, items: move(v.items, a, b) } }))}
+            onRemove={(i) => void save(set({ videos: { ...v, items: v.items.filter((_, j) => j !== i) } }))}
+            addLabel="Add a video"
+            onAdd={() => edit("New video", videoFields, { link: "", title: "" }, (d) => set({ videos: { ...v, items: [...v.items, toVideo(d)] } }))}
+          />
         </Part>
       </>
     );

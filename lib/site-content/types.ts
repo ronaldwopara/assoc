@@ -20,6 +20,22 @@ export type AboutContent = {
   images: string[];
 };
 
+export type VideoItem = {
+  /** A YouTube link. */
+  link: string;
+  /** Left empty, it is filled in from YouTube when saved. */
+  title: string;
+};
+
+/** The video section after Our Values. The first video is the big one. */
+export type VideosContent = {
+  title: string;
+  intro: string;
+  /** Where "Watch more on YouTube" goes. */
+  channel: string;
+  items: VideoItem[];
+};
+
 export type ProgramBlock = {
   heading: string;
   /** Shown as a list. When empty, `body` is shown as a paragraph. */
@@ -84,6 +100,7 @@ export type SiteContent = {
   updatedAt: string;
   hero: HeroContent;
   about: AboutContent;
+  videos: VideosContent;
   programs: ProgramsContent;
   actions: Record<ActionId, ActionCard>;
   events: EventItem[];

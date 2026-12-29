@@ -1,5 +1,6 @@
 import { Navbar } from "@/components/navbar";
 import { AboutContent, DocumentsSection } from "@/components/page-sections";
+import { VisionVideosSection } from "@/components/vision-videos-section";
 import { AboutSectionShell } from "@/components/about-section-shell";
 import { CircularTestimonials } from "@/components/circular-testimonials";
 import { PageBackLink } from "@/components/page-back-link";
@@ -21,6 +22,8 @@ export default async function AboutPage() {
           </div>
           <AboutContent priorityFirstImage />
         </AboutSectionShell>
+
+        <VisionVideosSection />
 
         <section
           id="board"
