@@ -136,7 +136,7 @@ export function VisionVideosSection() {
         {videos.title}
       </SectionLogoHeading>
       {videos.intro && (
-        <p className="mx-auto max-w-[61.25rem] text-balance text-center text-lg leading-relaxed text-black sm:text-xl lg:text-2xl">{videos.intro}</p>
+        <p className="mx-auto max-w-[61.25rem] text-balance text-center text-lg leading-relaxed text-black/80">{videos.intro}</p>
       )}
 
       <VideoPlayer key={items.map((v) => v.link).join("|")} videos={items} />
