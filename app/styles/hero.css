@@ -1,6 +1,8 @@
 /* Hero image carousel */
 
 /* ── Hero image carousel ─────────────────────────────────────────────── */
+/* Height is svh, not dvh (here and in hero-section.tsx): dvh changes as the
+   phone's address bar hides and shows, which stretched the photo mid-scroll. */
 .hero-section {
   --hero-dots-offset: clamp(2.75rem, calc(4.5vw + 1.25rem), 4.25rem);
 }
@@ -119,7 +121,7 @@
 
 @media (min-width: 470px) {
   .hero-section {
-    height: min(calc(100dvh - var(--header-height)), 800px);
+    height: min(calc(100svh - var(--header-height)), 800px);
     --hero-dots-offset: clamp(3.5rem, calc(5vw + 1.75rem), 5.5rem);
   }
 
