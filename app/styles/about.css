@@ -147,6 +147,36 @@
   z-index: 1;
 }
 
+/* Phone-only Mission / Vision / Values switch; laid out in the 919px query. */
+.stacked-cards-switch {
+  display: none;
+  position: relative;
+  z-index: 2;
+}
+
+.stacked-cards-switch__btn {
+  flex: 1;
+  min-height: 44px;
+  padding: 0.75rem 0;
+  border-radius: 0.625rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--orange);
+  cursor: pointer;
+}
+
+.stacked-cards-switch__btn[aria-pressed="true"] {
+  background: var(--orange);
+  color: var(--ink);
+}
+
+.stacked-cards-switch__btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+
 /* ── About flags texture ─────────────────────────────────────────────── */
 .about-section-shell {
   position: relative;
@@ -164,9 +194,25 @@
    across 920–1024 (see :root) so that narrower layout doesn't overflow the
    fixed card height. */
 @media (max-width: 919px) {
+  /* Phones and small tablets: one card at a time, chosen with the switch. */
+  .stacked-cards-switch {
+    display: flex;
+    max-width: 1100px;
+    margin: 1rem 1rem 0;
+    padding: 6px;
+    background: #2a2a2a;
+    border: 1px solid rgba(251, 191, 36, 0.22);
+    border-radius: 1rem;
+    box-shadow: 0 14px 28px rgba(var(--ink-rgb), 0.22);
+  }
+
+  .stacked-card-pin[data-active="false"] {
+    display: none;
+  }
+
   .stacked-cards-container {
-    padding: 2rem 1rem 0;
-    gap: 2rem;
+    padding: 1rem 1rem 0;
+    gap: 0;
   }
 
   /* Sticky pin off on mobile: the first card pins at top: var(--navbar-height)
@@ -175,22 +221,18 @@
      below the fold for as long as it's stuck — the next card covers it
      before that part is ever shown. Column content (heading + bullets +
      stacked image) is too tall to reliably fit that window across phone
-     sizes, so drop the pin and let cards stack in
+     sizes, so drop the pin and show the chosen card in
      normal flow, fully visible, instead of risking a clipped image or (as
      tried and reverted) clipped text to force-fit them into it. */
   .stacked-card-pin {
     position: relative;
     top: auto;
-  }
-
-  .stacked-card-pin--first {
-    padding-top: 1.25rem;
+    padding-top: 0;
   }
 
   .stacked-card {
     max-width: calc(100vw - 2rem);
     height: auto;
-    min-height: 400px;
   }
 
   .stacked-card__layout {
@@ -198,13 +240,13 @@
   }
 
   .stacked-card__content {
-    padding: 2rem;
+    padding: 1.5rem;
   }
 
   .stacked-card__media {
     width: 100%;
-    height: 280px;
-    padding: 0 2rem 2rem;
+    height: 180px;
+    padding: 0 1.5rem 1.5rem;
   }
 }
 

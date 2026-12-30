@@ -62,7 +62,10 @@ export function AboutContent({
         About Us
       </SectionLogoHeading>
 
-      <StackedCards>
+      <StackedCards
+        labels={["Mission", "Vision", "Values"]}
+        switchLabel="Choose mission, vision or values"
+      >
         <StackedCardBody
           imageSrc={about.images[0] ?? ""}
           imageAlt="Community members gathered together at an ASOSC event"
