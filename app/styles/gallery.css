@@ -693,3 +693,34 @@
   }
 }
 
+
+/* ── Program dialog on phones ─────────────────────────────────────────────
+ * Safari ends fixed elements above its bottom bar and fills the gap with a
+ * flat colour; only ordinary page content shows through the bar. So on phones
+ * the dialog sits in the page at the current scroll position (--dialog-y, set
+ * in GalleryModal; scrolling is locked while it's open) and runs on past the
+ * bottom of the screen. --under-bar is the part that may be covered: the
+ * video fills it, text and buttons stay clear of it. */
+@media (max-width: 639px) {
+  .program-dialog {
+    --bar-overrun: 100px;
+    --under-bar: calc(100lvh - 100dvh + var(--bar-overrun) + var(--safe-bottom));
+    position: absolute;
+    top: calc(var(--dialog-y, 0px) + var(--header-height) + var(--announcement-bar-height, 0px));
+    bottom: auto;
+    height: calc(100lvh - var(--header-height) - var(--announcement-bar-height, 0px) + var(--bar-overrun));
+    padding-bottom: 0;
+  }
+
+  .program-dialog__text {
+    padding-bottom: calc(7rem + var(--under-bar));
+  }
+
+  .program-dialog__tab {
+    padding-bottom: calc(1.5rem + var(--under-bar));
+  }
+
+  .program-dialog__actions {
+    padding-bottom: calc(2rem + var(--under-bar));
+  }
+}

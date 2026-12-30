@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -127,6 +127,16 @@ function GalleryModal({
   onVolunteer: (programTitle: string) => void;
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  // On phones the dialog is laid out in the page, not fixed (see .program-dialog),
+  // so it has to be told where the visitor has scrolled to.
+  useLayoutEffect(() => {
+    const sync = () => dialogRef.current?.style.setProperty("--dialog-y", `${window.scrollY}px`);
+    sync();
+    window.addEventListener("scroll", sync, { passive: true });
+    return () => window.removeEventListener("scroll", sync);
+  }, []);
   const drawerRef = useRef<HTMLDivElement>(null);
   const learnMoreRef = useRef<HTMLButtonElement>(null);
 
@@ -168,7 +178,8 @@ function GalleryModal({
 
   return (
     <div
-      className="fixed inset-x-0 bottom-0 top-[calc(var(--header-height)+var(--announcement-bar-height,0px))] z-40 flex flex-col overflow-x-hidden bg-black pb-(--safe-bottom)"
+      ref={dialogRef}
+      className="program-dialog fixed inset-x-0 bottom-0 top-[calc(var(--header-height)+var(--announcement-bar-height,0px))] z-40 flex flex-col overflow-x-hidden bg-black pb-(--safe-bottom)"
       role="dialog"
       aria-modal="true"
       aria-label={selectedItem.title}
@@ -222,7 +233,7 @@ function GalleryModal({
         <AnimatePresence mode="wait">
           <motion.div
             key={selectedItem.id}
-            className={`pointer-events-none absolute inset-0 z-50 ${drawerOpen ? "hidden lg:flex" : "flex"} flex-col items-start justify-center pb-28 pl-6 pr-20 text-left text-white sm:pl-12 sm:pr-24 lg:pl-16`}
+            className={`program-dialog__text pointer-events-none absolute inset-0 z-50 ${drawerOpen ? "hidden lg:flex" : "flex"} flex-col items-start justify-center pb-28 pl-6 pr-20 text-left text-white sm:pl-12 sm:pr-24 lg:pl-16`}
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
@@ -279,7 +290,7 @@ function GalleryModal({
             type="button"
             onClick={() => setDrawerOpen((v) => !v)}
             aria-label={drawerOpen ? "Close details" : "Program details"}
-            className="flex w-16 shrink-0 cursor-pointer flex-row items-center justify-center gap-2 overflow-hidden py-6 transition-opacity hover:opacity-90"
+            className="program-dialog__tab flex w-16 shrink-0 cursor-pointer flex-row items-center justify-center gap-2 overflow-hidden py-6 transition-opacity hover:opacity-90"
             style={{ background: "var(--orange-dark)" }}
           >
             <div className="h-18 w-1 rounded-full bg-white/40" />
@@ -359,7 +370,7 @@ function GalleryModal({
               </motion.div>
             </AnimatePresence>
 
-            <div className="flex shrink-0 flex-row flex-nowrap gap-2 px-8 pb-8 pt-2 sm:gap-3 lg:px-10 lg:pb-10">
+            <div className="program-dialog__actions flex shrink-0 flex-row flex-nowrap gap-2 px-8 pb-8 pt-2 sm:gap-3 lg:px-10 lg:pb-10">
               {actionLinks ? (
                 actionLinks.map((actionLink) => (
                   <a
