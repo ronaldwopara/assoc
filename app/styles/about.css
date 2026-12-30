@@ -37,12 +37,9 @@
   padding-top: var(--stacked-card-pin-gap);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .stacked-card-pin {
-    position: relative;
-    top: auto;
-  }
-}
+/* Deliberately not switched off for prefers-reduced-motion: nothing here
+   animates, the cards only follow the visitor's own scrolling. Windows PCs
+   with "Animation effects" off report that setting, and lost the stack. */
 
 .stacked-card {
   position: relative;
@@ -178,8 +175,7 @@
      below the fold for as long as it's stuck — the next card covers it
      before that part is ever shown. Column content (heading + bullets +
      stacked image) is too tall to reliably fit that window across phone
-     sizes, so — same fallback already used for prefers-reduced-motion and
-     the short-landscape query below — drop the pin and let cards stack in
+     sizes, so drop the pin and let cards stack in
      normal flow, fully visible, instead of risking a clipped image or (as
      tried and reverted) clipped text to force-fit them into it. */
   .stacked-card-pin {
